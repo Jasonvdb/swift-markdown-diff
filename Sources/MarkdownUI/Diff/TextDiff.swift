@@ -91,7 +91,7 @@ struct TextDiff {
       return [.deleted(old), .inserted(new)]
     }
 
-    return runs.flatMap(\.diffChanges)
+    return moveSharedWhitespaceOut(of: runs).flatMap(\.diffChanges)
   }
 
   /// A stretch of tokens that either all stayed unchanged or all belong to one change.
@@ -199,6 +199,48 @@ struct TextDiff {
 
     return gap <= maxJoinedGap
       || gap <= min(maxJoinedGapBetweenLargeChanges, first.size, second.size)
+  }
+
+  /// Moves the whitespace that the old and the new side of a change both start with, or both end
+  /// with, to the unchanged text around the change. Otherwise it shows as a deleted and an inserted
+  /// space, next to the space that `BlockDiff` puts between a deletion and an insertion.
+  private static func moveSharedWhitespaceOut(of runs: [Run]) -> [Run] {
+    var result: [Run] = []
+
+    func appendUnchanged(_ tokens: [String]) {
+      if result.last?.isChange != false {
+        result.append(Run(isChange: false))
+      }
+      result[result.count - 1].old += tokens
+      result[result.count - 1].new += tokens
+    }
+
+    for var run in runs {
+      guard run.isChange else {
+        appendUnchanged(run.old)
+        continue
+      }
+
+      // Each whitespace character is a token of its own
+      while let token = run.old.first, token == run.new.first, !isWord(token) {
+        appendUnchanged([token])
+        run.old.removeFirst()
+        run.new.removeFirst()
+      }
+      var trailing: [String] = []
+      while let token = run.old.last, token == run.new.last, !isWord(token) {
+        trailing.insert(token, at: 0)
+        run.old.removeLast()
+        run.new.removeLast()
+      }
+
+      result.append(run)
+      if !trailing.isEmpty {
+        appendUnchanged(trailing)
+      }
+    }
+
+    return result
   }
 
   /// Decides whether too few of the words stay unchanged to show the changes in place.

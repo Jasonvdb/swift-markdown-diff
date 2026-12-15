@@ -155,6 +155,92 @@ final class TextDiffTests: XCTestCase {
     )
   }
 
+  func testSharedWhitespaceAroundJoinedChangeStaysUnchanged() {
+    XCTAssertEqual(
+      TextDiff.diff(
+        old: "printing coordination, or work not expressly included in Schedule A are outside the scope of this Agreement and require",
+        new: "printing coordination, or other work not specifically included in Schedule A are outside this Agreement. They require"
+      ),
+      [
+        .unchanged("printing coordination, or "),
+        .deleted("work not expressly"),
+        .inserted("other work not specifically"),
+        .unchanged(" included in Schedule A are outside "),
+        .deleted("the scope of this Agreement and"),
+        .inserted("this Agreement. They"),
+        .unchanged(" require"),
+      ]
+    )
+    XCTAssertEqual(
+      TextDiff.diff(
+        old: "continues for months, unless terminated earlier in accordance with this Agreement.",
+        new: "continues for months, unless it ends earlier under this Agreement."
+      ),
+      [
+        .unchanged("continues for months, unless "),
+        .deleted("terminated earlier in accordance with"),
+        .inserted("it ends earlier under"),
+        .unchanged(" this Agreement."),
+      ]
+    )
+  }
+
+  func testOneVisibleSpaceBetweenDeletionAndInsertion() {
+    // Both sides start with whitespace
+    XCTAssertEqual(
+      renderedDiff(
+        old: "printing coordination, or work not expressly included in Schedule A",
+        new: "printing coordination, or other work not specifically included in Schedule A"
+      ),
+      "printing coordination, or [-work not expressly-] {+other work not specifically+} included in Schedule A"
+    )
+    // Neither side has whitespace at its ends
+    XCTAssertEqual(
+      renderedDiff(old: "The rent is $900 per month", new: "The rent is $950 per month"),
+      "The rent is [-$900-] {+$950+} per month"
+    )
+    // Only the deletion ends, or only the insertion starts, with whitespace
+    XCTAssertEqual(
+      renderedDiff(old: "The rent is $900  per month", new: "The rent is $950 per month"),
+      "The rent is [-$900 -]{+$950+} per month"
+    )
+    XCTAssertEqual(
+      renderedDiff(old: "The rent is $900 per month", new: "The rent is  $950 per month"),
+      "The rent is [-$900-]{+ $950+} per month"
+    )
+    // Only added or only removed
+    XCTAssertEqual(
+      renderedDiff(old: "The Tenant pays", new: "The Tenant always pays on time"),
+      "The Tenant {+always +}pays{+ on time+}"
+    )
+    XCTAssertEqual(
+      renderedDiff(old: "The Tenant always pays on time", new: "The Tenant pays"),
+      "The Tenant [-always -]pays[- on time-]"
+    )
+  }
+
+  /// The diff of two paragraphs as `MarkdownDiff` shows it, with `[-deleted-]` and `{+inserted+}`.
+  private func renderedDiff(old: String, new: String) -> String {
+    func render(_ inlines: [InlineNode]) -> String {
+      inlines.map { inline in
+        switch inline {
+        case .text(let text): return text
+        case .diffDeleted(let children): return "[-" + render(children) + "-]"
+        case .diffInserted(let children): return "{+" + render(children) + "+}"
+        default: return render(inline.children)
+        }
+      }.joined()
+    }
+
+    return BlockDiff.diff(
+      old: [.paragraph(content: [.text(old)])],
+      new: [.paragraph(content: [.text(new)])]
+    ).map { block in
+      guard case .paragraph(let content) = block else { return "" }
+      return render(content)
+    }.joined(separator: "\n")
+  }
+
   func testTextIsCompleteOnBothSides() {
     let texts = [
       "The Tenant shall pay a monthly rent of $1,450.00 to the Landlord.",
@@ -164,6 +250,10 @@ final class TextDiffTests: XCTestCase {
       "  Leading and trailing spaces ",
       "§ 2 Mietbeginn und Laufzeit",
       "§ 2 Commencement and Term",
+      "printing coordination, or work not expressly included in Schedule A are outside the scope of this Agreement and require",
+      "printing coordination, or other work not specifically included in Schedule A are outside this Agreement. They require",
+      "continues for months, unless terminated earlier in accordance with this Agreement.",
+      "continues for months, unless it ends earlier under this Agreement.",
       " ",
       "",
     ]
@@ -176,6 +266,12 @@ final class TextDiffTests: XCTestCase {
 
         XCTAssertEqual(oldSide.map(\.text).joined(), old)
         XCTAssertEqual(newSide.map(\.text).joined(), new)
+        XCTAssertFalse(changes.contains { $0.text.isEmpty })
+        for (first, second) in zip(changes, changes.dropFirst()) {
+          if case .unchanged = first, case .unchanged = second {
+            XCTFail("Unchanged parts are not joined: \(changes)")
+          }
+        }
       }
     }
   }
