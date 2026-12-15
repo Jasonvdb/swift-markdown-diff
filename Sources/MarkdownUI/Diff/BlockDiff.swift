@@ -403,7 +403,7 @@ struct BlockDiff {
 
   /// Checks if the given text is an underline placeholder (consecutive underscores used as fill-in-the-blank).
   /// Handles trailing punctuation like commas and periods: "______", "___,", "_____."
-  private static func isUnderlinePlaceholder(_ text: String) -> Bool {
+  static func isUnderlinePlaceholder(_ text: String) -> Bool {
     let trimmed = text.trimmingCharacters(in: .whitespaces)
     guard trimmed.count >= 2 else { return false }
 
