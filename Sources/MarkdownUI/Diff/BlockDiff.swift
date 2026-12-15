@@ -403,7 +403,7 @@ struct BlockDiff {
 
   /// Checks if the given text is an underline placeholder (consecutive underscores used as fill-in-the-blank).
   /// Handles trailing punctuation like commas and periods: "______", "___,", "_____."
-  private static func isUnderlinePlaceholder(_ text: String) -> Bool {
+  static func isUnderlinePlaceholder(_ text: String) -> Bool {
     let trimmed = text.trimmingCharacters(in: .whitespaces)
     guard trimmed.count >= 2 else { return false }
 
@@ -416,7 +416,8 @@ struct BlockDiff {
     return withoutPunctuation.allSatisfy { $0 == "_" }
   }
 
-  /// Adds a space between adjacent diffDeleted and diffInserted nodes for readability.
+  /// Adds a space between adjacent diffDeleted and diffInserted nodes for readability,
+  /// unless the deletion ends or the insertion starts with whitespace.
   private static func addSpacingBetweenDiffNodes(_ nodes: [InlineNode]) -> [InlineNode] {
     guard nodes.count > 1 else { return nodes }
 
@@ -427,7 +428,9 @@ struct BlockDiff {
       // Check if this is a diffDeleted followed by a diffInserted
       if index < nodes.count - 1 {
         let nextNode = nodes[index + 1]
-        if case .diffDeleted = node, case .diffInserted = nextNode {
+        if case .diffDeleted = node, case .diffInserted = nextNode,
+           extractText(from: [node]).last?.isWhitespace != true,
+           extractText(from: [nextNode]).first?.isWhitespace != true {
           // Insert a space between them
           result.append(.text(" "))
         }
